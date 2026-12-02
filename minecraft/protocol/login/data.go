@@ -2,7 +2,9 @@ package login
 
 import (
 	cryptorand "crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -529,5 +531,79 @@ func (f DeviceIDFormat) Generate() DeviceID {
 		return DeviceID(base64.StdEncoding.EncodeToString(b))
 	default:
 		return DeviceID(strings.ReplaceAll(uuid.NewString(), "-", ""))
+	}
+}
+
+// GenerateFrom returns a DeviceID in the format described by f, derived deterministically from the
+// seed passed. The same seed always produces the same DeviceID, matching how a real device keeps the
+// same device ID across game sessions and restarts.
+func (f DeviceIDFormat) GenerateFrom(seed []byte) DeviceID {
+	sum := sha256.Sum256(append([]byte("gophertunnel/device-id\x00"), seed...))
+	switch f {
+	case DeviceIDFormatUpperHexString:
+		return DeviceID(strings.ToUpper(hex.EncodeToString(sum[:16])))
+	case DeviceIDFormatUUID:
+		var id uuid.UUID
+		copy(id[:], sum[:16])
+		id[6] = (id[6] & 0x0f) | 0x40 // Version 4
+		id[8] = (id[8] & 0x3f) | 0x80 // RFC 4122 variant
+		return DeviceID(id.String())
+	case DeviceIDFormatBase64:
+		return DeviceID(base64.StdEncoding.EncodeToString(sum[:32]))
+	default:
+		return DeviceID(hex.EncodeToString(sum[:16]))
+	}
+}
+
+// StableClientValues derives the per-identity values a real device keeps stable across sessions
+// (DeviceID in the OS's format, ClientRandomID and SelfSignedID) from the seed passed. The values are
+// deterministic: the same seed yields the same values every call. ClientRandomID may be negative, as
+// it is on real clients.
+func (data ClientData) StableClientValues(seed []byte) (deviceID DeviceID, clientRandomID int64, selfSignedID string) {
+	deviceID = data.ExpectedDeviceIDFormat().GenerateFrom(seed)
+	rnd := sha256.Sum256(append([]byte("gophertunnel/client-random-id\x00"), seed...))
+	clientRandomID = int64(binary.LittleEndian.Uint64(rnd[:8]))
+	ss := sha256.Sum256(append([]byte("gophertunnel/self-signed-id\x00"), seed...))
+	var id uuid.UUID
+	copy(id[:], ss[:16])
+	id[6] = (id[6] & 0x0f) | 0x40
+	id[8] = (id[8] & 0x3f) | 0x80
+	selfSignedID = id.String()
+	return deviceID, clientRandomID, selfSignedID
+}
+
+// FillPlatformDefaults fills the fields a real client never leaves at their zero value with values
+// consistent with data.DeviceOS, but only for fields still at their zero value. Call it after the
+// final DeviceOS has been decided.
+func (data *ClientData) FillPlatformDefaults() {
+	switch data.DeviceOS {
+	case protocol.DeviceWin10, protocol.DeviceWin32:
+		data.ClientIsEditorCapable = true
+		if data.ClientEditorConnectionIntent == 0 {
+			data.ClientEditorConnectionIntent = 2
+		}
+		if data.GUIScale == 0 {
+			data.GUIScale = -1
+		}
+	case protocol.DeviceAndroid, protocol.DeviceIOS, protocol.DeviceFireOS:
+		if data.PlatformType == 0 {
+			data.PlatformType = 1
+		}
+	}
+	if data.MemoryTier == 0 {
+		data.MemoryTier = 3
+	}
+	if data.MaxViewDistance == 0 {
+		data.MaxViewDistance = 56
+	}
+	if data.ArmSize == "" {
+		data.ArmSize = "wide"
+	}
+	if data.SkinColour == "" {
+		data.SkinColour = "#0"
+	}
+	data.TrustedSkin = true
+	if data.MemoryTier >= 2 {
+		data.CompatibleWithClientSideChunkGen = true
 	}
 }

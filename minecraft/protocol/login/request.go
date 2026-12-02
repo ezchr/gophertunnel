@@ -427,12 +427,18 @@ func EncodeToken(data ClientData, key *ecdsa.PrivateKey, token string) []byte {
 	signer, _ := jose.NewSigner(jose.SigningKey{Key: key, Algorithm: jose.ES384}, &jose.SignerOptions{
 		ExtraHeaders: map[jose.HeaderKey]any{"x5u": MarshalPublicKey(&key.PublicKey)},
 	})
+	// The real 1.26.x client's _createAuthJson writes only AuthenticationType and Token (no
+	// Certificate key) for a token login.
 	auth, _ := json.Marshal(struct {
 		AuthenticationType uint8  `json:"AuthenticationType"`
-		Certificate        string `json:"Certificate"`
 		Token              string `json:"Token"`
-	}{0, "", token})
-	rawToken, _ := jwt.Signed(signer).Claims(data).Serialize()
+	}{0, token})
+	// The client data token is byte-shaped like a real client: Json::FastWriter header and payload
+	// (sorted keys, trailing newline), signed over those exact bytes (see fastwriter.go).
+	rawToken, ok := signClientDataVanilla(key, MarshalPublicKey(&key.PublicKey), data)
+	if !ok {
+		rawToken, _ = jwt.Signed(signer).Claims(data).Serialize()
+	}
 
 	buf := bytes.NewBuffer(nil)
 	_ = binary.Write(buf, binary.LittleEndian, int32(len(auth)))

@@ -334,12 +334,14 @@ func (d Dialer) DialContextNetwork(ctx context.Context, network Network, address
 	defaultIdentityData(&conn.identityData)
 	clientLogin := d.ClientLogin && token != "" && chainData == ""
 	serverAddr := conn.clientData.ServerAddress
-	if clientLogin && conn.clientData.PlayFabID == "" {
-		conn.clientData.PlayFabID = strings.ToLower(conn.identityData.PlayFabID)
-	}
-	defaultClientData(loginServerAddress(network, address), conn.identityData.DisplayName, &conn.clientData)
+	defaultClientData(loginServerAddress(network, address), conn.identityData.DisplayName, &conn.clientData, conn.identityData, clientLogin)
 	if clientLogin && serverAddr != "" {
 		conn.clientData.ServerAddress = serverAddr
+	}
+	if clientLogin {
+		// A real client fills platform-consistent fields and answers NetworkStackLatency pings.
+		conn.clientData.FillPlatformDefaults()
+		conn.respondNetworkStackLatency = true
 	}
 
 	var request []byte
@@ -520,7 +522,7 @@ func loginServerAddress(network Network, address string) string {
 }
 
 // defaultClientData edits the ClientData passed to have defaults set to all fields that were left unchanged.
-func defaultClientData(address, username string, d *login.ClientData) {
+func defaultClientData(address, username string, d *login.ClientData, identity login.IdentityData, vanilla bool) {
 	d.ServerAddress = serverAddress(address)
 	d.ThirdPartyName = username
 	if d.DeviceOS == 0 {
@@ -535,16 +537,29 @@ func defaultClientData(address, username string, d *login.ClientData) {
 	if d.GameVersion == "" {
 		d.GameVersion = protocol.CurrentVersion
 	}
+	// Device identifiers a real client keeps stable across sessions are derived deterministically
+	// from the identity when vanilla; otherwise they are random as in older gophertunnel.
+	seed := identitySeed(identity, username)
+	stableDeviceID, stableClientRandomID, stableSelfSignedID := d.StableClientValues(seed)
 	if d.ClientRandomID == 0 {
-		d.ClientRandomID = rand.Int63()
+		if vanilla {
+			d.ClientRandomID = stableClientRandomID
+		} else {
+			d.ClientRandomID = rand.Int63()
+		}
 	}
 	if d.DeviceID == "" {
-		d.DeviceID = d.ExpectedDeviceIDFormat().Generate()
+		if vanilla {
+			d.DeviceID = stableDeviceID
+		} else {
+			d.DeviceID = d.ExpectedDeviceIDFormat().Generate()
+		}
 	}
 	if d.LanguageCode == "" {
 		d.LanguageCode = "en_GB"
 	}
-	if d.PlayFabID == "" {
+	// Real clients send PlayFabID empty in client data; only the legacy path invents one.
+	if d.PlayFabID == "" && !vanilla {
 		id := make([]byte, 8)
 		_, _ = cryptorand.Read(id)
 		d.PlayFabID = hex.EncodeToString(id)
@@ -560,7 +575,11 @@ func defaultClientData(address, username string, d *login.ClientData) {
 		d.PieceTintColours = make([]login.PersonaPieceTintColour, 0)
 	}
 	if d.SelfSignedID == "" {
-		d.SelfSignedID = uuid.New().String()
+		if vanilla {
+			d.SelfSignedID = stableSelfSignedID
+		} else {
+			d.SelfSignedID = uuid.New().String()
+		}
 	}
 	if d.SkinID == "" {
 		d.SkinID = uuid.New().String()
@@ -645,4 +664,17 @@ func addressWithPongPort(pong []byte, address string) string {
 		return address + ":" + portStr
 	}
 	return address
+}
+
+// identitySeed returns a stable per-identity seed for deriving device identifiers that persist across
+// reconnects: the XUID if present, else the identity UUID, else the username.
+func identitySeed(id login.IdentityData, username string) []byte {
+	switch {
+	case id.XUID != "":
+		return []byte("xuid:" + id.XUID)
+	case id.Identity != "":
+		return []byte("identity:" + id.Identity)
+	default:
+		return []byte("name:" + username)
+	}
 }

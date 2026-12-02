@@ -21,7 +21,7 @@ func TestLoginServerAddress(t *testing.T) {
 		{RakNet{}, "example.com:19132", "example.com:19132"},
 	} {
 		var d login.ClientData
-		defaultClientData(loginServerAddress(c.network, c.address), "Steve", &d)
+		defaultClientData(loginServerAddress(c.network, c.address), "Steve", &d, login.IdentityData{}, false)
 		if d.ServerAddress != c.want {
 			t.Errorf("%T %q: ServerAddress %q, want %q", c.network, c.address, d.ServerAddress, c.want)
 		}

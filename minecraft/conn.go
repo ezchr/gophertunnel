@@ -102,6 +102,12 @@ type Conn struct {
 	disconnectOnUnknownPacket bool
 	disconnectOnInvalidPacket bool
 
+	// respondNetworkStackLatency, when true, makes the connection answer a NetworkStackLatency
+	// request that has NeedsResponse set the way a real client does: with a NetworkStackLatency
+	// carrying the received timestamp multiplied by 1,000,000. Dialers that build vanilla-consistent
+	// logins enable it so first-party bots and bridges reply to the server's latency pings.
+	respondNetworkStackLatency bool
+
 	identityData login.IdentityData
 	// connectionRequest is the raw login request of a client connected to a Listener.
 	connectionRequest []byte
@@ -730,6 +736,16 @@ func (conn *Conn) deferPacket(pk *packetData) {
 // turn to be returned by ReadPacket. It must be quick and must not keep payload.
 var ReceiveHook func(conn *Conn, id uint32, payload []byte)
 
+// networkStackLatencyResponse returns the NetworkStackLatency packet a real client sends in response
+// to the request passed, with whether a response is required at all. The real 1.26.x client echoes a
+// NetworkStackLatency with NeedsResponse set and the same timestamp multiplied by 1,000,000.
+func networkStackLatencyResponse(req *packet.NetworkStackLatency) (*packet.NetworkStackLatency, bool) {
+	if !req.NeedsResponse {
+		return nil, false
+	}
+	return &packet.NetworkStackLatency{Timestamp: req.Timestamp * 1_000_000}, true
+}
+
 // receive receives an incoming serialised packet from the underlying connection. If the connection is not yet
 // logged in, the packet is immediately handled.
 func (conn *Conn) receive(data []byte) error {
@@ -748,6 +764,21 @@ func (conn *Conn) receive(data []byte) error {
 		}
 		_ = conn.close(conn.wrap(DisconnectError(pks[0].(*packet.Disconnect).Message), "receive"))
 		return nil
+	}
+	if conn.respondNetworkStackLatency && pkData.h.PacketID == packet.IDNetworkStackLatency {
+		// A real client answers a NetworkStackLatency request (NeedsResponse set) with the timestamp it
+		// received multiplied by 1,000,000. Decode a copy so the packet is still delivered to the user
+		// unchanged, and send the response ourselves so first-party bots pass the check.
+		if pks, err := pkData.ensureOwned().decode(conn); err == nil {
+			for _, pk := range pks {
+				if l, ok := pk.(*packet.NetworkStackLatency); ok {
+					if resp, need := networkStackLatencyResponse(l); need {
+						_ = conn.WritePacket(resp)
+						_ = conn.Flush()
+					}
+				}
+			}
+		}
 	}
 	if conn.loggedIn && !conn.waitingForSpawn.Load() {
 		if pkData.h.PacketID == packet.IDRequestChunkRadius && !conn.gameDataReceived.Load() {
