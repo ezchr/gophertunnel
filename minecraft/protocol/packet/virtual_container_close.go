@@ -1,38 +1,35 @@
 package packet
 
-import "github.com/sandertv/gophertunnel/minecraft/protocol"
+import (
+	"github.com/sandertv/gophertunnel/minecraft/protocol"
+)
 
 const (
-	// VirtualContainerCloseKindRequest is sent by the server to ask the client to close a
-	// virtual container that is currently displayed.
-	VirtualContainerCloseKindRequest uint8 = iota
-	// VirtualContainerCloseKindClosed is sent by the client when the container could not be
-	// opened, when the client closed it, or in response to a request from the server.
+	VirtualContainerCloseKindRequest = iota
 	VirtualContainerCloseKindClosed
-	// VirtualContainerCloseKindConfirmed is sent by the server once the player's pending
-	// inventory requests have been processed.
 	VirtualContainerCloseKindConfirmed
 )
 
 const (
-	VirtualContainerCauseUnknown uint8 = iota
-	VirtualContainerCauseUserClosed
-	VirtualContainerCauseServerRequested
-	VirtualContainerCauseUserBusy
-	VirtualContainerCauseClientNotReady
-	VirtualContainerCauseInvalidContents
-	VirtualContainerCauseUICreationFailed
-	VirtualContainerCauseUICanceled
+	VirtualContainerCloseCauseUnknown = iota
+	VirtualContainerCloseCauseUserClosed
+	VirtualContainerCloseCauseServerRequested
+	VirtualContainerCloseCauseUserBusy
+	VirtualContainerCloseCauseClientNotReady
+	VirtualContainerCloseCauseInvalidContents
+	VirtualContainerCloseCauseUICreationFailed
+	VirtualContainerCloseCauseUICancelled
 )
 
-// VirtualContainerClose is sent by both server and client to close a virtual container.
+// VirtualContainerClose is sent by both the server and the client to close a virtual container screen.
 type VirtualContainerClose struct {
-	// SessionID is the ID of the virtual container being closed.
+	// SessionID is the ID of the virtual container session being closed, matching the SessionID sent in the
+	// VirtualContainerOpen packet.
 	SessionID uint64
-	// Kind is the kind of the closure. It is one of the constants above.
+	// Kind is the kind of close message. It is one of the VirtualContainerCloseKind constants above.
 	Kind uint8
-	// Cause is the reason the virtual container was closed or could not be opened.
-	// It is one of the constants above.
+	// Cause is the reason the virtual container closed. It is one of the VirtualContainerCloseCause constants
+	// above.
 	Cause uint8
 }
 

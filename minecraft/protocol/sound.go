@@ -50,8 +50,8 @@ func (x *SoundDataUpdate) Marshal(io IO) {
 
 // SoundAttachOptions holds the options to attach a sound to an entity.
 type SoundAttachOptions struct {
-	// EntityRuntimeID is the runtime ID of the entity to attach the sound to. The position
-	// of the sound follows the position of this entity.
+	// EntityRuntimeID is the runtime ID of the entity to attach the sound to. The position of the sound
+	// follows the position of this entity.
 	EntityRuntimeID uint64
 }
 

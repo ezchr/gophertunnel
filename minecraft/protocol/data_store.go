@@ -33,7 +33,7 @@ func (x *DataStoreChangeEntry) Marshal(r IO) {
 	case DataStoreChangeTypeChange:
 		Single(r, &x.Change)
 	case DataStoreChangeTypeRemoval:
-		r.String(&x.Removal.VariableName)
+		Single(r, &x.Removal)
 	default:
 		r.UnknownEnumOption(x.ChangeType, "data store change type")
 	}
@@ -83,25 +83,30 @@ func (x *DataStoreUpdate) Marshal(r IO) {
 	r.Uint32(&x.UpdateCount)
 }
 
-// DataStoreChange represents a change to the value of a data store variable.
+// DataStoreChange represents a change to a data store variable value.
 type DataStoreChange struct {
 	// VariableName is the name of the variable that changed.
 	VariableName string
 	// UpdateCount is the number of times the variable has been updated.
 	UpdateCount uint32
-	// Value is the new value of the variable.
-	Value DataStoreValue
+	// NewValue is the new variable value.
+	NewValue DataStoreValue
 }
 
 // Marshal encodes/decodes a DataStoreChange.
 func (x *DataStoreChange) Marshal(r IO) {
 	r.String(&x.VariableName)
 	r.Uint32(&x.UpdateCount)
-	Single(r, &x.Value)
+	Single(r, &x.NewValue)
 }
 
-// DataStoreRemoval represents the removal of a data store variable.
+// DataStoreRemoval represents a removal of a data store variable.
 type DataStoreRemoval struct {
 	// VariableName is the name of the variable being removed.
 	VariableName string
+}
+
+// Marshal encodes/decodes a DataStoreRemoval.
+func (x *DataStoreRemoval) Marshal(r IO) {
+	r.String(&x.VariableName)
 }

@@ -5,8 +5,9 @@ import (
 )
 
 const (
-	EditorPackTypeCore = 1 << iota
-	EditorPackTypeAnnotation
+	EditorPackTypeNone       = 0x0
+	EditorPackTypeCore       = 0x1
+	EditorPackTypeAnnotation = 0x2
 )
 
 // ResourcePackStack is sent by the server to send the order in which resource packs and behaviour packs
@@ -30,7 +31,7 @@ type ResourcePackStack struct {
 	// probably used for some kind of metrics.
 	ExperimentsPreviouslyToggled bool
 	// EditorPackTypes is a bitset of the built-in editor packs that the client should add to its resource
-	// pack stack. It is a combination of the EditorPackType flags.
+	// pack stack. It is a combination of the EditorPackType constants above.
 	EditorPackTypes uint8
 }
 

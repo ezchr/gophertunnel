@@ -57,7 +57,7 @@ type CommandBlockUpdate struct {
 	// ExecuteOnFirstTick specifies if the command block should execute on the first tick, AKA as soon as the
 	// command block is enabled.
 	ExecuteOnFirstTick bool
-	// LastOutputIsRawMessage specifies if LastOutput is a rawtext JSON payload.
+	// LastOutputIsRawMessage specifies if LastOutput is a rawtext JSON payload rather than plain text.
 	LastOutputIsRawMessage bool
 }
 

@@ -6,7 +6,7 @@ import (
 
 // ClientboundMusicPlaybackFailure is sent by the server to report music discs that could not be played.
 type ClientboundMusicPlaybackFailure struct {
-	// Failures holds an entry for every disc that could not be played.
+	// Failures is a list of music playback failure entries, one per disc that failed to play.
 	Failures []protocol.MusicPlaybackFailureEntry
 }
 

@@ -55,7 +55,7 @@ type StructureBlockUpdate struct {
 	ShouldTrigger bool
 	// Waterlogged specifies if non-air blocks replace water or combine with water.
 	Waterlogged bool
-	// KeepStructureVoid specifies if structure void blocks should be kept in the structure.
+	// KeepStructureVoid specifies if structure void blocks should be preserved when saving or loading.
 	KeepStructureVoid bool
 }
 

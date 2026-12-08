@@ -35,8 +35,8 @@ type NetworkSettings struct {
 	// ClientThrottleScalar is the scalar for client throttling. The scalar is the amount of players that are ticked
 	// when throttling is enabled.
 	ClientThrottleScalar float32
-
-	// SCTPRecoveryProfile specifies which recovery profile is used when retrying lost data.
+	// SCTPRecoveryProfile specifies which recovery profile is used when retrying lost data. It is one of the
+	// SCTPRecoveryProfile constants above.
 	SCTPRecoveryProfile uint8
 }
 

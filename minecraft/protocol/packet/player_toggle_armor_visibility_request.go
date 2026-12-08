@@ -5,9 +5,9 @@ import (
 )
 
 // PlayerToggleArmorVisibilityRequest is sent by the client to request that the server updates whether the
-// player's equipped armor is hidden.
+// player's equipped armour is hidden.
 type PlayerToggleArmorVisibilityRequest struct {
-	// HideArmor specifies if the player's equipped armor should be hidden.
+	// HideArmor specifies if the player's equipped armour should be hidden.
 	HideArmor bool
 }
 
