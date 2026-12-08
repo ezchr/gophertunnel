@@ -288,6 +288,9 @@ const (
 	EntityDataFlagUsesUniformAirDrag
 	EntityDataFlagNameplateDepthTested
 	EntityDataFlagNotPickableFromInside
+	// TODO: 26.70 adds a synchronised actor flag for hiding equipped armour (Mojang developer notes, ADO
+	//  1680873). The notes do not give its index, so it is not added here: confirm the index from the client
+	//  binary before adding it above EntityDataFlagCount.
 	EntityDataFlagCount
 )
 

@@ -63,6 +63,7 @@ func (x *PresenceInfo) Marshal(r IO) {
 // ManagedChatJoinInfo contains information about Mojang Managed Chat on the server.
 type ManagedChatJoinInfo struct {
 	// Enabled specifies if the server routes chat through Mojang Managed Chat.
+	// TODO: Read as a plain bool from the protocol docs. Confirm the encoding with a client capture.
 	Enabled bool
 }
 

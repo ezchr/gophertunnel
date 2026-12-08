@@ -46,6 +46,8 @@ type Text struct {
 	Parameters []string
 	// Queue is only written for TextTypeTranslation, TextTypePopup and TextTypeJukeboxPopup. For
 	// TextTypeJukeboxPopup, it queues the popup behind the one currently shown instead of replacing it.
+	//
+	// TODO: Read as a plain bool from the protocol docs. Confirm the encoding with a client capture.
 	Queue bool
 	// XUID is the XBOX Live user ID of the player that sent the message. It is only set for packets of
 	// TextTypeChat. When sent to a player, the player will only be shown the chat message if a player with
