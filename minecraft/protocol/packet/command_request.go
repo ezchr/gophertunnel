@@ -4,6 +4,16 @@ import (
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
 )
 
+// Command versions from the CurrentCmdVersion enum of the protocol docs. Versions below 56 are not listed.
+const (
+	CommandVersionGameTestRunSetMultiTag                   = 56
+	CommandVersionSameActorBlockReplacementRetainsItemsFix = 57
+	// CommandVersionCount is one past the last command version: 58 as of 1.26.70.
+	CommandVersionCount = 58
+	// CommandVersionLatest is the latest command version, the one before CommandVersionCount.
+	CommandVersionLatest = CommandVersionCount - 1
+)
+
 // CommandRequest is sent by the client to request the execution of a server-side command. Although some
 // servers support sending commands using the Text packet, this packet is guaranteed to have the correct
 // result.
