@@ -164,6 +164,9 @@ const (
 	DisconnectReasonSessionThrottled
 	DisconnectReasonSessionRequestRejected
 	DisconnectReasonSessionUnknownError
+	// DisconnectReasonBrokenData is used when incoming network data is rejected while it is received, for
+	// example malformed data or a batch that exceeds the decompression limit.
+	DisconnectReasonBrokenData
 )
 
 // Disconnect may be sent by the server to disconnect the client using an optional message to send as the
