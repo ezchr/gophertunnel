@@ -15,6 +15,7 @@ const (
 	AttributeDataTypeBool = iota
 	AttributeDataTypeFloat
 	AttributeDataTypeColour
+	AttributeDataTypeString
 )
 
 const (
@@ -84,6 +85,10 @@ var attributeColourOperations = NewStringEnum[int32]("colour attribute operation
 	AttributeColourOperationMultiply:   "multiply",
 })
 
+const (
+	AttributeStringOperationOverride = iota
+)
+
 // AttributeData represents a polymorphic attribute value.
 type AttributeData struct {
 	// Type is the attribute data type. It is one of the AttributeDataType constants.
@@ -104,6 +109,10 @@ type AttributeData struct {
 	ColourValue color.RGBA
 	// ColourOperation is the operation for colour attributes. It is one of the AttributeColourOperation constants.
 	ColourOperation int32
+	// StringValue is the string value if Type is AttributeDataTypeString.
+	StringValue string
+	// StringOperation is the optional operation for string attributes.
+	StringOperation Optional[int32]
 }
 
 // Marshal encodes/decodes an AttributeData.
@@ -121,6 +130,9 @@ func (x *AttributeData) Marshal(r IO) {
 	case AttributeDataTypeColour:
 		r.Int32RGBA(&x.ColourValue)
 		attributeColourOperations.Marshal(r, &x.ColourOperation)
+	case AttributeDataTypeString:
+		r.String(&x.StringValue)
+		OptionalFunc(r, &x.StringOperation, r.Int32)
 	default:
 		r.UnknownEnumOption(x.Type, "attribute data type")
 	}
