@@ -87,7 +87,14 @@ var attributeColourOperations = NewStringEnum[int32]("colour attribute operation
 
 const (
 	AttributeStringOperationOverride = iota
+
+	// attributeStringOperationEnd follows the last operation. Add new ones above it.
+	attributeStringOperationEnd
 )
+
+var attributeStringOperations = NewStringEnum[int32]("string attribute operation", 0, attributeStringOperationEnd, []string{
+	AttributeStringOperationOverride: "override",
+})
 
 // AttributeData represents a polymorphic attribute value.
 type AttributeData struct {
@@ -111,8 +118,8 @@ type AttributeData struct {
 	ColourOperation int32
 	// StringValue is the string value if Type is AttributeDataTypeString.
 	StringValue string
-	// StringOperation is the optional operation for string attributes.
-	StringOperation Optional[int32]
+	// StringOperation is the operation for string attributes. It is one of the AttributeStringOperation constants.
+	StringOperation int32
 }
 
 // Marshal encodes/decodes an AttributeData.
@@ -132,7 +139,7 @@ func (x *AttributeData) Marshal(r IO) {
 		attributeColourOperations.Marshal(r, &x.ColourOperation)
 	case AttributeDataTypeString:
 		r.String(&x.StringValue)
-		OptionalFunc(r, &x.StringOperation, r.Int32)
+		attributeStringOperations.Marshal(r, &x.StringOperation)
 	default:
 		r.UnknownEnumOption(x.Type, "attribute data type")
 	}
