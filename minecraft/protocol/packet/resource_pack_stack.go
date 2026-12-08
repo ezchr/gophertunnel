@@ -7,8 +7,9 @@ import (
 // ResourcePackStack is sent by the server to send the order in which resource packs and behaviour packs
 // should be applied (and downloaded) by the client.
 type ResourcePackStack struct {
-	// TexturePackRequired specifies if the client must turn off its own global resource packs while connected.
-	// If false, the client's global resource packs stay active below the server's packs.
+	// TexturePackRequired turns off the player's own global resource packs while on this server; false keeps
+	// them on, underneath the server's packs. It does not decide whether the server's packs must be
+	// downloaded: that is ResourcePacksInfo.ResourcePackRequired.
 	TexturePackRequired bool
 	// TexturePacks is a list of texture packs that the client needs to download before joining the server.
 	// The order of these texture packs specifies the order that they are applied in on the client side. The

@@ -8,8 +8,10 @@ import (
 // ResourcePacksInfo is sent by the server to inform the client on what resource packs the server has. It
 // sends a list of the resource packs it has and basic information on them like the version and description.
 type ResourcePacksInfo struct {
-	// ResourcePackRequired specifies if the client must download and apply the server's resource packs to
-	// join. If false, the client may join without them.
+	// ResourcePackRequired is whether the client must apply the server's resource packs to join (Mojang's
+	// name; upstream gophertunnel calls it TexturePackRequired). It only changes the download dialog's
+	// buttons: download and join, or leave. Whether the player's own global packs stay on is
+	// ResourcePackStack.TexturePackRequired.
 	ResourcePackRequired bool
 	// HasAddons specifies if any of the resource packs contain addons in them. If set to true, only clients
 	// that support addons will be able to download them.
