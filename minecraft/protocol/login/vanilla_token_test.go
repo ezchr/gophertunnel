@@ -69,15 +69,17 @@ func TestEncodeTokenVanillaShape(t *testing.T) {
 	header, _ := base64.RawURLEncoding.DecodeString(parts[0])
 	payload, _ := base64.RawURLEncoding.DecodeString(parts[1])
 
-	wantPayload, err := fastWriterMarshal(data)
+	wantPayload, err := vanillaClientDataJSON(data)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(payload, wantPayload) {
 		t.Fatalf("payload not FastWriter bytes\n got=%q\nwant=%q", payload, wantPayload)
 	}
-	if !bytes.Contains(wantPayload, []byte(`"PlayFabId":""`)) {
-		t.Fatalf("PlayFabId should be present and empty: %s", wantPayload)
+	for _, k := range []string{`"PlayFabId"`, `"PartyId"`, `"IsPartyLeader"`} {
+		if bytes.Contains(wantPayload, []byte(k)) {
+			t.Fatalf("%s must not be written outside a party / ever: %s", k, wantPayload)
+		}
 	}
 	wantHeader, err := fastWriterMarshal(map[string]string{"alg": "ES384", "x5u": MarshalPublicKey(&key.PublicKey)})
 	if err != nil {

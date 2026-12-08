@@ -7,6 +7,7 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -192,7 +193,7 @@ func signClientDataVanilla(key *ecdsa.PrivateKey, keyData string, data ClientDat
 	if err != nil {
 		return "", false
 	}
-	payload, err := fastWriterMarshal(data)
+	payload, err := vanillaClientDataJSON(data)
 	if err != nil {
 		return "", false
 	}
@@ -207,4 +208,47 @@ func signClientDataVanilla(key *ecdsa.PrivateKey, keyData string, data ClientDat
 	r.FillBytes(sig[:size])
 	s.FillBytes(sig[size:])
 	return signingInput + "." + base64.RawURLEncoding.EncodeToString(sig), true
+}
+
+// vanillaClientDataJSON returns the client data payload the way the real client writes it: the
+// FastWriter form of data with only the keys the game's writers emit. ConnectionRequest::create,
+// _fillPersonaJson and write_synced_client_options_json never write PlayFabId (the id travels only in
+// the multiplayer token), and PartyId with IsPartyLeader are written only inside a party, so those
+// keys are dropped when empty: outside a party the payload has the game's 46 keys.
+func vanillaClientDataJSON(data ClientData) ([]byte, error) {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	if data.PlayFabID == "" {
+		delete(m, "PlayFabId")
+	}
+	if data.PartyID == "" {
+		delete(m, "PartyId")
+		delete(m, "IsPartyLeader")
+	}
+	if raw, err = json.Marshal(m); err != nil {
+		return nil, err
+	}
+	return fastWriterFromJSON(raw)
+}
+
+// VanillaClientDataJSON returns the client data JSON exactly as EncodeToken signs it in the
+// ClientLogin path (Json::FastWriter form, the game's key set). Proxies that sign their own client
+// data token can use it, or SignClientDataVanilla, to log in the way the game does.
+func VanillaClientDataJSON(data ClientData) ([]byte, error) { return vanillaClientDataJSON(data) }
+
+// SignClientDataVanilla returns the client data token (a compact JWS) the way the game writes it:
+// Json::FastWriter header {"alg":"ES384","x5u":...} and payload, each with a trailing newline, signed
+// ES384 with key.
+func SignClientDataVanilla(key *ecdsa.PrivateKey, data ClientData) (string, error) {
+	tok, ok := signClientDataVanilla(key, MarshalPublicKey(&key.PublicKey), data)
+	if !ok {
+		return "", fmt.Errorf("sign client data")
+	}
+	return tok, nil
 }
