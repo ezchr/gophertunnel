@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"log/slog"
 	"math/rand"
 	"net"
@@ -451,6 +452,14 @@ func readChainIdentityData(chainData []byte) (login.IdentityData, error) {
 func listenConn(conn *Conn, readyForLogin, connected chan struct{}, cancel context.CancelCauseFunc) {
 	defer func() {
 		_ = conn.Close()
+	}()
+	// A panic while handling a packet ends this connection, not the process: a client inside another program,
+	// such as a server plugin, must not take it down with it.
+	defer func() {
+		if r := recover(); r != nil {
+			conn.log.Error(fmt.Sprintf("panic in connection read loop: %v %s", r, debug.Stack()))
+			cancel(fmt.Errorf("panic: %v", r))
+		}
 	}()
 	cancelContext := true
 	for {
