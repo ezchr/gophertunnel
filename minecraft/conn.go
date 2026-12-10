@@ -183,6 +183,11 @@ type Conn struct {
 	disableEducationPacks bool
 	// forceDisableVibrantVisuals specifies whether the connection is forced to have vibrant visuals disabled.
 	forceDisableVibrantVisuals bool
+
+	// stages are when the login's steps were reached (LoginStages), for a caller that wants to
+	// know where a slow login spent its time.
+	stagesMu sync.Mutex
+	stages   []LoginStage
 	packQueue                  *resourcePackQueue
 	// downloadResourcePack is an optional function passed to a Dial() call. If set, each resource pack received
 	// from the server will call this function to see if it should be downloaded or not.
@@ -766,7 +771,8 @@ func (conn *Conn) receive(data []byte) error {
 		if err != nil {
 			return err
 		}
-		_ = conn.close(conn.wrap(DisconnectError(pks[0].(*packet.Disconnect).Message), "receive"))
+		dc := pks[0].(*packet.Disconnect)
+		_ = conn.close(conn.wrap(&DisconnectReason{Code: dc.Reason, Message: dc.Message}, "receive"))
 		return nil
 	}
 	if conn.respondNetworkStackLatency && pkData.h.PacketID == packet.IDNetworkStackLatency {
@@ -1047,6 +1053,7 @@ type saltClaims struct {
 // on the client side of the connection, using the hash and the public key from the server exposed in the
 // packet.
 func (conn *Conn) handleServerToClientHandshake(pk *packet.ServerToClientHandshake) error {
+	conn.mark("handshake")
 	tok, err := jwt.ParseSigned(string(pk.JWT), []jose.SignatureAlgorithm{jose.ES384})
 	if err != nil {
 		return fmt.Errorf("parse server token: %w", err)
@@ -1095,6 +1102,7 @@ func (conn *Conn) handleClientCacheStatus(pk *packet.ClientCacheStatus) error {
 // handleResourcePacksInfo handles a ResourcePacksInfo packet sent by the server. The client responds by
 // sending the packs it needs downloaded.
 func (conn *Conn) handleResourcePacksInfo(pk *packet.ResourcePacksInfo) error {
+	conn.mark("packs_info")
 	// First create a new resource pack queue with the information in the packet so we can download them
 	// properly later.
 	totalPacks := len(pk.TexturePacks)
@@ -1131,7 +1139,7 @@ func (conn *Conn) handleResourcePacksInfo(pk *packet.ResourcePacksInfo) error {
 			switch {
 			case err != nil:
 				conn.log.Warn("handle ResourcePacksInfo: failed to load resource pack from cache", "UUID", pack.UUID, "version", pack.Version, "err", err)
-			case cachedPack != nil && !cacheKey.Matches(cachedPack):
+			case cachedPack != nil && !cacheKey.Matches(cachedPack) && !(cachedPack.UUID() == cacheKey.UUID && cachedPack.Version() == cacheKey.Version && sizeless(conn.resourcePackCache)):
 				conn.log.Warn("handle ResourcePacksInfo: cached resource pack did not match advertised pack", "UUID", pack.UUID, "version", pack.Version, "cached_UUID", cachedPack.UUID(), "cached_version", cachedPack.Version(), "cached_size", cachedPack.Len())
 			case cachedPack != nil:
 				conn.resourcePacks = append(conn.resourcePacks, cachedPack.WithContentKey(pack.ContentKey))
@@ -1179,6 +1187,7 @@ func (conn *Conn) storeResourcePack(key ResourcePackCacheKey, pack *resource.Pac
 // handleResourcePackStack handles a ResourcePackStack packet sent by the server. The stack defines the order
 // that resource packs are applied in.
 func (conn *Conn) handleResourcePackStack(pk *packet.ResourcePackStack) error {
+	conn.mark("pack_stack")
 	// We currently don't apply resource packs in any way, so instead we just check if all resource packs in
 	// the stacks are also downloaded.
 	for _, pack := range pk.TexturePacks {
@@ -1540,6 +1549,7 @@ func (conn *Conn) handleVoxelShapes(pk *packet.VoxelShapes) error {
 // handleStartGame handles an incoming StartGame packet. It is the signal that the player has been added to a
 // world, and it obtains most of its dedicated properties.
 func (conn *Conn) handleStartGame(pk *packet.StartGame) error {
+	conn.mark("start_game")
 	conn.gameData = GameData{
 		Difficulty:                   pk.Difficulty,
 		WorldName:                    pk.WorldName,
@@ -1593,6 +1603,7 @@ func (conn *Conn) handleStartGame(pk *packet.StartGame) error {
 // handleItemRegistry handles an incoming ItemRegistry packet. It contains the item definitions that the client
 // should use, including the shield ID which is necessary for reading and writing items in the future.
 func (conn *Conn) handleItemRegistry(pk *packet.ItemRegistry) error {
+	conn.mark("item_registry")
 	conn.gameData.Items = pk.Items
 	for _, item := range pk.Items {
 		if item.Name == "minecraft:shield" {
@@ -1600,7 +1611,7 @@ func (conn *Conn) handleItemRegistry(pk *packet.ItemRegistry) error {
 		}
 	}
 
-	_ = conn.WritePacket(&packet.RequestChunkRadius{ChunkRadius: 16, MaxChunkRadius: 16})
+	_ = conn.WritePacket(&packet.RequestChunkRadius{ChunkRadius: LoginChunkRadius, MaxChunkRadius: 16})
 	conn.expect(packet.IDChunkRadiusUpdated, packet.IDPlayStatus)
 	return nil
 }
@@ -1626,6 +1637,7 @@ func (conn *Conn) handleRequestChunkRadius(pk *packet.RequestChunkRadius) error 
 // handleChunkRadiusUpdated handles an incoming ChunkRadiusUpdated packet, which updates the initial chunk
 // radius of the connection.
 func (conn *Conn) handleChunkRadiusUpdated(pk *packet.ChunkRadiusUpdated) error {
+	conn.mark("chunk_radius")
 	if pk.ChunkRadius < 1 {
 		return fmt.Errorf("expected chunk radius of at least 1, got %v", pk.ChunkRadius)
 	}
@@ -1825,3 +1837,28 @@ func platformBroadcastMode(data GameData) int32 {
 	}
 	return data.PlatformBroadcastMode
 }
+
+// LoginStage is a step of the login sequence and when its packet arrived.
+type LoginStage struct {
+	Name string
+	At   time.Time
+}
+
+func (conn *Conn) mark(name string) {
+	conn.stagesMu.Lock()
+	conn.stages = append(conn.stages, LoginStage{name, time.Now()})
+	conn.stagesMu.Unlock()
+}
+
+// LoginStages are the steps of the login sequence a dialed connection reached so far, in order:
+// handshake, packs_info, pack_stack, start_game, item_registry, chunk_radius.
+func (conn *Conn) LoginStages() []LoginStage {
+	conn.stagesMu.Lock()
+	defer conn.stagesMu.Unlock()
+	return append([]LoginStage(nil), conn.stages...)
+}
+
+// LoginChunkRadius is the chunk radius a dialed connection asks for while it logs in. A server
+// says "spawn" once it has sent the chunks of that radius, so a small one makes a login
+// shorter; the caller asks for its real radius (RequestChunkRadius) once it is in.
+var LoginChunkRadius int32 = 16
