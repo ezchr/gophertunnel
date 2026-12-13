@@ -33,6 +33,13 @@ func TestTCPLoginSpawnAndPing(t *testing.T) {
 			return
 		}
 		pk, err := conn.ReadPacket()
+		for err == nil {
+			// Dialed connections send ServerBoundLoadingScreen during the login, as the client does.
+			if _, ok := pk.(*packet.ServerBoundLoadingScreen); !ok {
+				break
+			}
+			pk, err = conn.ReadPacket()
+		}
 		if err != nil {
 			got <- "read: " + err.Error()
 			return
