@@ -194,7 +194,7 @@ func (e networkLittleEndian) Int32Slice(r *offsetReader) ([]int32, error) {
 	if n < 0 {
 		return nil, BufferOverrunError{Op: "Int32Slice"}
 	}
-	if rem, ok := r.Reader.(interface{ Len() int }); ok && int64(n)*4 > int64(rem.Len()) {
+	if rem, ok := r.Reader.(interface{ Len() int }); ok && int64(n) > int64(rem.Len()) {
 		return nil, BufferOverrunError{Op: "Int32Slice"}
 	}
 	m := make([]int32, 0, min(int(n), maxPrealloc))
@@ -217,7 +217,7 @@ func (e networkLittleEndian) Int64Slice(r *offsetReader) ([]int64, error) {
 	if n < 0 {
 		return nil, BufferOverrunError{Op: "Int64Slice"}
 	}
-	if rem, ok := r.Reader.(interface{ Len() int }); ok && int64(n)*8 > int64(rem.Len()) {
+	if rem, ok := r.Reader.(interface{ Len() int }); ok && int64(n) > int64(rem.Len()) {
 		return nil, BufferOverrunError{Op: "Int64Slice"}
 	}
 	m := make([]int64, 0, min(int(n), maxPrealloc))
