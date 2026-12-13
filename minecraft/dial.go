@@ -7,18 +7,20 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	cryptorand "crypto/rand"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"runtime/debug"
 	"log/slog"
 	"math/rand"
 	"net"
 	"net/http"
 	"net/url"
+	"reflect"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -144,13 +146,35 @@ type Dialer struct {
 	// DisablePortFollowing, if set to true, dials respect provided port instead of following the pong port.
 	DisablePortFollowing bool
 
-	// ClientLogin, if set to true, logs in the way 1.26.x clients do (zid): the login request carries only
-	// the multiplayer token (AuthenticationType 0, an empty Certificate), not the legacy Mojang chain, which
-	// names the Xbox title of the token's client (Android for auth.AndroidConfig tokens) and which current
-	// clients no longer send. ClientData is sent as set: its DeviceOS, GameVersion and ServerAddress are kept
-	// (no Android data is forced), and an empty PlayFabID becomes the token's PlayFab id (its mid claim, in
-	// lower case, as clients send it). It has no effect on offline logins or with EnableLegacyAuth.
+	// ClientLogin is kept for compatibility and has no effect: an online dial logs in the way the 1.26.70
+	// Windows client does unless LegacyClientData is set.
+	//
+	// Deprecated: the client login is the default. Set LegacyClientData for the old login.
 	ClientLogin bool
+
+	// LegacyClientData, if set to true, makes an online dial log in the way older gophertunnel versions did:
+	// the Mojang chain together with the multiplayer token, Android device data (DeviceOS, GameVersion
+	// forced), en_GB, touch input, random DeviceID, ClientRandomID, SelfSignedID and PlayFabID, a blank
+	// 64x32 skin and the dialed address as ServerAddress.
+	//
+	// By default an online dial logs in the way the 1.26.70 Windows client does: AuthenticationType 0 and
+	// the multiplayer token only (no chain), and client data with the client's 46 keys in Json::FastWriter
+	// form, filled where left empty with: DeviceOS Win32 (8), mouse input (1), GameVersion
+	// protocol.CurrentVersion, LanguageCode en_US, DeviceModel "System Product Name ASUS (Unknown)" (a
+	// Windows desktop as the client reports it; set your own), a DeviceID, ClientRandomID, SkinID and
+	// ProfileHash that stay the same for one account, SelfSignedID, PlatformOnlineID and PlatformOfflineID
+	// empty and no PlayFabId, ServerAddress "https://<host>:<port>:<port>", a 64x64 default skin with
+	// TrustedSkin and PremiumSkin set, MemoryTier 3, MaxViewDistance 48, GuiScale -1, editor intent 2 and
+	// UIProfile, GraphicsMode and PlatformType 0. FilterProfanity is set only when ClientData is left zero.
+	// Offline dials are not affected.
+	LegacyClientData bool
+
+	// SessionNonce is the nonce the host of a world assigned to this client in its multiplayer session
+	// (the session's custom.nonces entry for the client's XUID). A world joined through its session (a
+	// NetherNet dial by the host's NetherNet or messaging ID) is sent with ServerAddress ":0" and this
+	// value as the client data's Nonce, as the client does for a Friends-tab or invite join. It is not
+	// used for dials by address, and ClientData.Nonce, if set, takes precedence.
+	SessionNonce string
 }
 
 // Dial dials a Minecraft connection to the address passed over the network passed. The network is typically
@@ -280,7 +304,7 @@ func (d Dialer) DialContextNetwork(ctx context.Context, network Network, address
 				return nil, &net.OpError{Op: "dial", Net: "minecraft", Err: err}
 			}
 		}
-		if d.ClientLogin && token != "" {
+		if !d.LegacyClientData && token != "" {
 			identityData, err := login.TokenIdentityData(token)
 			if err != nil {
 				return nil, &net.OpError{Op: "dial", Net: "minecraft", Err: err}
@@ -333,11 +357,14 @@ func (d Dialer) DialContextNetwork(ctx context.Context, network Network, address
 	conn.maxDecompressedLen = cmp.Or(d.MaxDecompressedLen, packet.DefaultClientMaxDecompressedLen)
 
 	defaultIdentityData(&conn.identityData)
-	clientLogin := d.ClientLogin && token != "" && chainData == ""
-	serverAddr := conn.clientData.ServerAddress
-	defaultClientData(loginServerAddress(network, address), conn.identityData.DisplayName, &conn.clientData, conn.identityData, clientLogin)
-	if clientLogin && serverAddr != "" {
-		conn.clientData.ServerAddress = serverAddr
+	clientLogin := !d.LegacyClientData && token != "" && chainData == ""
+	if clientLogin {
+		if login := loginServerAddress(network, address); login == ":0" && conn.clientData.Nonce == "" {
+			conn.clientData.Nonce = d.SessionNonce
+		}
+		defaultVanillaClientData(loginServerAddress(network, address), conn.identityData.DisplayName, &conn.clientData, conn.identityData)
+	} else {
+		defaultClientData(loginServerAddress(network, address), conn.identityData.DisplayName, &conn.clientData, conn.identityData, false)
 	}
 	if clientLogin {
 		// A real client fills platform-consistent fields and answers NetworkStackLatency pings.
@@ -607,6 +634,128 @@ func defaultClientData(address, username string, d *login.ClientData, identity l
 	if d.SkinGeometryVersion == "" {
 		d.SkinGeometryVersion = base64.StdEncoding.EncodeToString([]byte("0.0.0"))
 	}
+}
+
+// DefaultDeviceModel is the DeviceModel an online dial sends when ClientData leaves it empty: a Windows
+// desktop as the client reports it ("<model> <manufacturer> (<chassis>)").
+const DefaultDeviceModel = "System Product Name ASUS (Unknown)"
+
+// vanillaServerAddress returns the ServerAddress the 1.26.70 client writes for address: the address as
+// a URL with its port repeated, 'https://<host>:<port>:<port>', for RakNet and NetherNet joins alike.
+// The ":0" of a Friends-tab NetherNet join is kept.
+func vanillaServerAddress(address string) string {
+	if address == ":0" {
+		return address
+	}
+	if strings.Contains(address, "://") {
+		return serverAddress(address)
+	}
+	host, port, err := net.SplitHostPort(address)
+	if err != nil || port == "" {
+		return address
+	}
+	return "https://" + net.JoinHostPort(host, port) + ":" + port
+}
+
+// defaultVanillaClientData fills the fields of d left empty the way the 1.26.70 Windows client sends
+// them (see Dialer.LegacyClientData).
+func defaultVanillaClientData(address, username string, d *login.ClientData, identity login.IdentityData) {
+	// The session nonce does not count as a value set by the caller.
+	rest := *d
+	rest.Nonce = ""
+	untouched := reflect.ValueOf(rest).IsZero()
+	if d.ServerAddress == "" {
+		d.ServerAddress = vanillaServerAddress(address)
+	}
+	if d.ThirdPartyName == "" {
+		d.ThirdPartyName = username
+	}
+	if d.DeviceOS == 0 {
+		d.DeviceOS = protocol.DeviceWin32
+	}
+	if d.DefaultInputMode == 0 {
+		d.DefaultInputMode = packet.InputModeMouse
+	}
+	if d.CurrentInputMode == 0 {
+		d.CurrentInputMode = packet.InputModeMouse
+	}
+	if d.GameVersion == "" {
+		d.GameVersion = protocol.CurrentVersion
+	}
+	if d.LanguageCode == "" {
+		d.LanguageCode = "en_US"
+	}
+	if d.DeviceModel == "" {
+		d.DeviceModel = DefaultDeviceModel
+	}
+	if untouched {
+		d.FilterProfanity = true
+	}
+	seed := identitySeed(identity, username)
+	deviceID, clientRandomID, _ := d.StableClientValues(seed)
+	if d.ClientRandomID == 0 {
+		d.ClientRandomID = clientRandomID
+	}
+	if d.DeviceID == "" {
+		d.DeviceID = deviceID
+	}
+	if d.AnimatedImageData == nil {
+		d.AnimatedImageData = make([]login.SkinAnimation, 0)
+	}
+	if d.PersonaPieces == nil {
+		d.PersonaPieces = make([]login.PersonaPiece, 0)
+	}
+	if d.PieceTintColours == nil {
+		d.PieceTintColours = make([]login.PersonaPieceTintColour, 0)
+	}
+	if d.SkinData == "" {
+		d.SkinData = base64.StdEncoding.EncodeToString(defaultSkin())
+		d.SkinImageHeight, d.SkinImageWidth = 64, 64
+		d.PremiumSkin = true
+	}
+	if d.SkinID == "" {
+		// The client sends a skin's pack-relative id: '<uuid>.<index>'.
+		sum := sha256.Sum256([]byte(d.SkinData))
+		id, _ := uuid.FromBytes(sum[:16])
+		d.SkinID = id.String() + ".0"
+	}
+	if d.SkinResourcePatch == "" {
+		d.SkinResourcePatch = base64.StdEncoding.EncodeToString(skinResourcePatch)
+	}
+	if d.SkinGeometry == "" {
+		d.SkinGeometry = base64.StdEncoding.EncodeToString(skinGeometry)
+	}
+	if d.SkinGeometryVersion == "" {
+		d.SkinGeometryVersion = base64.StdEncoding.EncodeToString([]byte("0.0.0"))
+	}
+	if d.ProfileHash == "" {
+		// A base64 SHA-256, as the client sends it.
+		sum := sha256.Sum256(append(append([]byte(d.SkinID), 0), seed...))
+		d.ProfileHash = base64.StdEncoding.EncodeToString(sum[:])
+	}
+	d.TrustedSkin = true
+}
+
+// defaultSkin returns the RGBA data of the 64x64 skin sent when ClientData has none: a plain
+// Steve-coloured skin with every first-layer face filled and the second layer transparent.
+func defaultSkin() []byte {
+	const w = 64
+	img := make([]byte, w*w*4)
+	fill := func(x0, y0, x1, y1 int, c [4]byte) {
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				copy(img[(y*w+x)*4:], c[:])
+			}
+		}
+	}
+	skin, shirt, trousers := [4]byte{0xb4, 0x84, 0x6d, 0xff}, [4]byte{0x00, 0xaf, 0xaf, 0xff}, [4]byte{0x3f, 0x3f, 0x9f, 0xff}
+	fill(0, 0, 32, 16, skin)       // head
+	fill(16, 16, 40, 32, shirt)    // body
+	fill(40, 16, 56, 32, skin)     // right arm
+	fill(32, 48, 48, 64, skin)     // left arm
+	fill(0, 16, 16, 32, trousers)  // right leg
+	fill(16, 48, 32, 64, trousers) // left leg
+	return img
 }
 
 // setAndroidData ensures the login.ClientData passed matches settings you would see on an Android device.

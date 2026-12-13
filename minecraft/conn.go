@@ -1611,7 +1611,9 @@ func (conn *Conn) handleItemRegistry(pk *packet.ItemRegistry) error {
 		}
 	}
 
-	_ = conn.WritePacket(&packet.RequestChunkRadius{ChunkRadius: LoginChunkRadius, MaxChunkRadius: 16})
+	_ = conn.WritePacket(&packet.RequestChunkRadius{ChunkRadius: LoginChunkRadius, MaxChunkRadius: LoginMaxChunkRadius})
+	// The client shows its loading screen from here until it is spawned.
+	_ = conn.WritePacket(&packet.ServerBoundLoadingScreen{Type: packet.LoadingScreenTypeStart})
 	conn.expect(packet.IDChunkRadiusUpdated, packet.IDPlayStatus)
 	return nil
 }
@@ -1719,6 +1721,7 @@ func (conn *Conn) tryFinaliseClientConn() {
 
 		close(conn.spawn)
 		conn.loggedIn = true
+		_ = conn.WritePacket(&packet.ServerBoundLoadingScreen{Type: packet.LoadingScreenTypeEnd})
 		_ = conn.WritePacket(&packet.SetLocalPlayerAsInitialised{EntityRuntimeID: conn.gameData.EntityRuntimeID})
 	}
 }
@@ -1860,5 +1863,10 @@ func (conn *Conn) LoginStages() []LoginStage {
 
 // LoginChunkRadius is the chunk radius a dialed connection asks for while it logs in. A server
 // says "spawn" once it has sent the chunks of that radius, so a small one makes a login
-// shorter; the caller asks for its real radius (RequestChunkRadius) once it is in.
-var LoginChunkRadius int32 = 16
+// shorter; the caller asks for its real radius (RequestChunkRadius) once it is in. The default is the
+// radius the 1.26.70 Windows client asks for.
+var LoginChunkRadius int32 = 26
+
+// LoginMaxChunkRadius is the MaxChunkRadius sent with LoginChunkRadius, by default the 1.26.70
+// Windows client's.
+var LoginMaxChunkRadius uint8 = 28
