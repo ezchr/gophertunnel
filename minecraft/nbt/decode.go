@@ -391,8 +391,8 @@ func (d *Decoder) unmarshalTag(val reflect.Value, t tagType, tagName string) err
 			if length < 0 {
 				return BufferOverrunError{Op: "Slice"}
 			}
-			if err = d.checkRemaining(int(length), "Slice"); err != nil {
-				return err
+			if rem, ok := d.r.Reader.(interface{ Len() int }); ok && int64(length)*int64(minTagSize(listType, d.Encoding)) > int64(rem.Len()) {
+				return BufferOverrunError{Op: "Slice"}
 			}
 			v := reflect.MakeSlice(sliceType, 0, min(int(length), maxPrealloc))
 			for i := 0; i < int(length); i++ {
@@ -552,6 +552,45 @@ func (d *Decoder) tag() (t tagType, tagName string, err error) {
 // maxPrealloc is the most elements a list or array is allocated for up front; longer ones grow as
 // their elements are read, so a declared length alone never costs more than this.
 const maxPrealloc = 4096
+
+// minTagSize returns the fewest bytes the payload of a tag of type t can take in encoding e. It is
+// used to refuse a list whose declared length cannot fit in the data left before allocating for it.
+// NetworkLittleEndian writes ints and string and array lengths as varints, which can be a single byte.
+func minTagSize(t tagType, e Encoding) int {
+	_, varint := e.(networkLittleEndian)
+	switch t {
+	case tagByte, tagStruct:
+		return 1 // A compound holds at least its TAG_End.
+	case tagInt16:
+		return 2
+	case tagFloat32:
+		return 4
+	case tagFloat64:
+		return 8
+	case tagInt32, tagByteArray, tagInt32Array, tagInt64Array:
+		if varint {
+			return 1
+		}
+		return 4
+	case tagInt64:
+		if varint {
+			return 1
+		}
+		return 8
+	case tagString:
+		if varint {
+			return 1
+		}
+		return 2
+	case tagSlice:
+		if varint {
+			return 2
+		}
+		return 5
+	}
+	// TAG_End and unknown types fail on their first element; keep a non-zero bound anyway.
+	return 1
+}
 
 func (d *Decoder) checkRemaining(length int, op string) error {
 	if remaining, ok := d.r.Reader.(interface{ Len() int }); ok && length > remaining.Len() {
