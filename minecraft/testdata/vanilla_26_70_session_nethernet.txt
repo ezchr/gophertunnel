@@ -1,0 +1,146 @@
+joinlog fixture: one vanilla 1.26.70 Windows join (Syri joinlog mod), redacted for tests.
+
+== 1. target
+  network type 3, multiplayer service 0, local false
+  Login ServerAddress claim: ":0"
+== 3. Login
+  protocol 2259
+  request blob 43885 bytes: identity part 1206 bytes, client data part 42671 bytes
+  -- identity
+  AuthenticationType = 0
+  Token = <1170 chars, decoded below>
+  (no certificate chain)
+  [Token (multiplayer token)] JWT, 1170 chars, signature part not shown
+    header.alg = "RS256"
+    header.kid = <redacted, 40 chars>
+    header.typ = <redacted, 3 chars>
+    sub = <redacted, 16 chars>
+    ipt = "PlayFab"
+    iat = 1797145013
+    mid = <redacted, 16 chars>
+    tid = "20CA2"
+    pfcd = <redacted, 0 items>
+    cpk = <redacted, 160 chars>
+    ap = 15
+    xid = <redacted, 16 chars>
+    xname = <redacted, 11 chars>
+    pid = <redacted, 19 chars>
+    pname = <redacted, 8 chars>
+    nid = <redacted, 16 chars>
+    exp = 1797159413
+    iss = "https://authorization.franchise.minecraft-services.net/"
+    aud = "api://auth-minecraft-services/multiplayer"
+  -- client data
+  [client data] JWT, 42671 chars, signature part not shown
+    header.alg = "ES384"
+    header.x5u = <redacted, 160 chars>
+    AnimatedImageData = [0 items]
+    ArmSize = "wide"
+    CapeData = <0 chars>
+    CapeId = ""
+    CapeImageHeight = 0
+    CapeImageWidth = 0
+    CapeOnClassicSkin = false
+    ClientEditorConnectionIntent = 2
+    ClientIsEditorCapable = true
+    ClientRandomId = <redacted int>
+    CompatibleWithClientSideChunkGen = true
+    CurrentInputMode = 1
+    DefaultInputMode = 1
+    DeviceId = <redacted, 32 chars>
+    DeviceModel = <redacted, 22 chars>
+    DeviceOS = 8
+    FilterProfanity = true
+    GameVersion = "1.26.70"
+    GraphicsMode = 0
+    GuiScale = -1
+    LanguageCode = "en_US"
+    MaxViewDistance = 48
+    MemoryTier = 3
+    Nonce = <redacted, 16 chars>
+    OverrideSkin = false
+    PersonaPieces = [0 items]
+    PersonaSkin = false
+    PieceTintColors = [0 items]
+    PlatformOfflineId = ""
+    PlatformOnlineId = ""
+    PlatformType = 0
+    PremiumSkin = true
+    ProfileHash = <redacted, 44 chars>
+    SelfSignedId = ""
+    ServerAddress = ":0"
+    SkinAnimationData = <0 chars>
+    SkinColor = "#0"
+    SkinData = <21848 chars>
+    SkinGeometryData = <8616 chars>
+    SkinGeometryDataEngineVersion = <8 chars>
+    SkinId = <redacted, 38 chars>
+    SkinImageHeight = 64
+    SkinImageWidth = 64
+    SkinResourcePatch = <120 chars>
+    ThirdPartyName = <redacted, 11 chars>
+    TrustedSkin = true
+    UIProfile = 0
+
+== 4. packets sent (id, size; full hex only for small non-sensitive ones)
+  -- before Login
+  +  4.675s  id 193 0x0c1 RequestNetworkSettings            4 bytes
+      00 00 08 d3
+  +  4.716s  id   1 0x001 Login                         43892 bytes
+  -- after Login (first 50 of 50)
+  +  4.775s  id   4 0x004 ClientToServerHandshake           0 bytes
+  +  4.857s  id 129 0x081 ClientCacheStatus                 1 bytes
+      01
+  +  5.158s  id   8 0x008 ResourcePackClientResponse       21 bytes
+      02 13 64 6f 77 6e 6c 6f 61 64 69 6e 67 66 69 6e 69 73 68 65 64
+  +  5.694s  id   8 0x008 ResourcePackClientResponse       27 bytes
+      03 19 72 65 73 6f 75 72 63 65 70 61 63 6b 73 74 61 63 6b 66 69 6e 69 73 68 65 64
+  +  9.425s  id  69 0x045 RequestChunkRadius                2 bytes
+      34 1c
+  +  9.627s  id 312 0x138 ServerboundLoadingScreen          2 bytes
+      02 00
+  + 11.658s  id  33 0x021 Interact                          3 bytes
+  + 11.658s  id  31 0x01f                                  13 bytes
+  + 11.690s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 11.708s  id 175 0x0af                                  23 bytes
+  + 11.724s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 11.724s  id 175 0x0af                                  23 bytes
+  + 12.249s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 12.249s  id 175 0x0af                                  23 bytes
+  + 12.249s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 12.249s  id 175 0x0af                                  23 bytes
+  + 12.728s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 12.730s  id 175 0x0af                                  23 bytes
+  + 12.731s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 12.731s  id 175 0x0af                                  23 bytes
+  + 12.870s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 12.870s  id 175 0x0af                                  23 bytes
+  + 12.872s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 12.872s  id 175 0x0af                                  23 bytes
+  + 12.875s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 12.875s  id 175 0x0af                                  23 bytes
+  + 12.944s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 12.944s  id 175 0x0af                                  20 bytes
+  + 17.051s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 17.053s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 17.056s  id 175 0x0af                                  23 bytes
+  + 17.218s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 17.218s  id 175 0x0af                                  23 bytes
+  + 17.219s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 17.219s  id 175 0x0af                                  23 bytes
+  + 17.239s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 17.239s  id 175 0x0af                                  20 bytes
+  + 17.292s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 17.292s  id 175 0x0af                                  17 bytes
+  + 17.801s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 17.803s  id 175 0x0af                                  20 bytes
+  + 17.805s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 18.223s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 18.224s  id 175 0x0af                                  23 bytes
+  + 18.224s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 18.224s  id 175 0x0af                                  20 bytes
+  + 18.240s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 18.240s  id 175 0x0af                                  20 bytes
+  + 18.661s  id 144 0x090 PlayerAuthInput                  91 bytes
+  + 18.662s  id 144 0x090 PlayerAuthInput                  91 bytes
+  ... 861 more packets sent after these (not listed)
