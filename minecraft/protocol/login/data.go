@@ -594,7 +594,7 @@ func (data *ClientData) FillPlatformDefaults() {
 		data.MemoryTier = 3
 	}
 	if data.MaxViewDistance == 0 {
-		data.MaxViewDistance = 56
+		data.MaxViewDistance = 48
 	}
 	if data.ArmSize == "" {
 		data.ArmSize = "wide"
