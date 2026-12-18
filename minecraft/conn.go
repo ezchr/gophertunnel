@@ -1153,7 +1153,7 @@ func (conn *Conn) handleResourcePacksInfo(pk *packet.ResourcePacksInfo) error {
 		conn.packQueue.downloadingPacks[id] = downloadingPack{
 			size:       pack.Size,
 			buf:        new(bytes.Buffer), // Payload storage grows only as chunks arrive.
-			newFrag:    make(chan []byte),
+			newFrag:    make(chan []byte, 16),
 			contentKey: pack.ContentKey,
 			cacheKey:   cacheKey,
 		}
@@ -1400,17 +1400,29 @@ func (conn *Conn) handleResourcePackDataInfo(pk *packet.ResourcePackDataInfo) er
 
 	idCopy := pk.UUID
 	go func() {
+		// Several requests are kept in flight and each is flushed at once, so the download is not
+		// one round trip (and one flush tick) per chunk: the server answers in request order.
+		const window = 16
+		pack.buf.Grow(int(pack.size))
+		request := func(i int32) {
+			_ = conn.WritePacket(&packet.ResourcePackChunkRequest{UUID: idCopy, ChunkIndex: i})
+			_ = conn.Flush()
+		}
+		next := int32(0)
+		for ; next < chunkCount && next < window; next++ {
+			request(next)
+		}
 		for i := int32(0); i < chunkCount; i++ {
-			_ = conn.WritePacket(&packet.ResourcePackChunkRequest{
-				UUID:       idCopy,
-				ChunkIndex: i,
-			})
 			select {
 			case <-conn.ctx.Done():
 				return
 			case frag := <-pack.newFrag:
 				// Write the fragment to the full buffer of the downloading resource pack.
 				_, _ = pack.buf.Write(frag)
+			}
+			if next < chunkCount {
+				request(next)
+				next++
 			}
 		}
 		conn.packMu.Lock()
@@ -1452,7 +1464,7 @@ func (conn *Conn) handleResourcePackChunkData(pk *packet.ResourcePackChunkData) 
 		// download a resource pack.
 		return fmt.Errorf("chunk data for resource pack that was not being downloaded")
 	}
-	lastData := pack.buf.Len()+int(pack.chunkSize) >= int(pack.size)
+	lastData := (uint64(pk.ChunkIndex)+1)*uint64(pack.chunkSize) >= pack.size // not buf: it fills behind
 	if !lastData && uint32(len(pk.Data)) != pack.chunkSize {
 		// The chunk data didn't have the full size and wasn't the last data to be sent for the resource pack,
 		// meaning we got too little data.
