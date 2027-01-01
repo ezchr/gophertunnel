@@ -23,6 +23,9 @@ type resourcePackQueue struct {
 	chunkSize        uint32
 }
 
+// resourcePackWindow is how many chunk requests of one pack the game keeps unanswered.
+const resourcePackWindow = 100
+
 // downloadingPack is a resource pack that is being downloaded by a client connection.
 type downloadingPack struct {
 	buf           *bytes.Buffer
@@ -30,6 +33,7 @@ type downloadingPack struct {
 	size          uint64
 	expectedIndex uint32
 	newFrag       chan []byte
+	early         map[uint32][]byte // chunks that arrived before an earlier one
 	contentKey    string
 	cacheKey      ResourcePackCacheKey
 }

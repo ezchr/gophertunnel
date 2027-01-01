@@ -1153,7 +1153,7 @@ func (conn *Conn) handleResourcePacksInfo(pk *packet.ResourcePacksInfo) error {
 		conn.packQueue.downloadingPacks[id] = downloadingPack{
 			size:       pack.Size,
 			buf:        new(bytes.Buffer), // Payload storage grows only as chunks arrive.
-			newFrag:    make(chan []byte, 16),
+			newFrag:    make(chan []byte, resourcePackWindow),
 			contentKey: pack.ContentKey,
 			cacheKey:   cacheKey,
 		}
@@ -1400,19 +1400,31 @@ func (conn *Conn) handleResourcePackDataInfo(pk *packet.ResourcePackDataInfo) er
 
 	idCopy := pk.UUID
 	go func() {
-		// One request at a time: a server asked for several chunks at once may skip or reorder them,
-		// which ends the download. Each request is flushed at once, so a chunk costs one round trip
-		// rather than a round trip plus a flush tick.
+		// As the game does: up to 100 requests at once, then one more for each chunk received.
 		pack.buf.Grow(int(pack.size))
+		next := int32(0)
+		request := func() {
+			_ = conn.WritePacket(&packet.ResourcePackChunkRequest{UUID: idCopy, ChunkIndex: next})
+			next++
+		}
+		for next < chunkCount && next < resourcePackWindow {
+			request()
+		}
+		_ = conn.Flush()
 		for i := int32(0); i < chunkCount; i++ {
-			_ = conn.WritePacket(&packet.ResourcePackChunkRequest{UUID: idCopy, ChunkIndex: i})
-			_ = conn.Flush()
 			select {
 			case <-conn.ctx.Done():
 				return
 			case frag := <-pack.newFrag:
 				// Write the fragment to the full buffer of the downloading resource pack.
 				_, _ = pack.buf.Write(frag)
+			}
+			if next < chunkCount {
+				request()
+				// Chunks already waiting are answered in the same batch.
+				if len(pack.newFrag) == 0 {
+					_ = conn.Flush()
+				}
 			}
 		}
 		conn.packMu.Lock()
@@ -1460,12 +1472,24 @@ func (conn *Conn) handleResourcePackChunkData(pk *packet.ResourcePackChunkData) 
 		// meaning we got too little data.
 		return fmt.Errorf("expected chunk size %v, got %v", pack.chunkSize, len(pk.Data))
 	}
-	if pk.ChunkIndex != pack.expectedIndex {
+	// Chunks may arrive in any order, as the game accepts them: one that is early waits for those
+	// before it. Only chunks that can have been requested and have not arrived yet are taken.
+	if _, dup := pack.early[pk.ChunkIndex]; dup || pk.ChunkIndex < pack.expectedIndex || pk.ChunkIndex-pack.expectedIndex >= resourcePackWindow {
 		return fmt.Errorf("expected chunk index %v, got %v", pack.expectedIndex, pk.ChunkIndex)
 	}
-	pack.expectedIndex++
-	pack.newFrag <- pk.Data
-	return nil
+	if pack.early == nil {
+		pack.early = make(map[uint32][]byte)
+	}
+	pack.early[pk.ChunkIndex] = pk.Data
+	for {
+		data, ok := pack.early[pack.expectedIndex]
+		if !ok {
+			return nil
+		}
+		delete(pack.early, pack.expectedIndex)
+		pack.expectedIndex++
+		pack.newFrag <- data
+	}
 }
 
 // handleResourcePackChunkRequest handles a resource pack chunk request, which requests a part of the resource
