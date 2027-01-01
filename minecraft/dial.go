@@ -43,6 +43,14 @@ import (
 // Dialer allows specifying specific settings for connection to a Minecraft server.
 // The zero value of Dialer is used for the package level Dial function.
 type Dialer struct {
+	// ChunkRadius is the view distance asked for when joining (the game's own setting); 0 asks for
+	// LoginChunkRadius. The game asks once, so a dialer that knows it should set it here.
+	ChunkRadius int32
+	// ManualSpawn leaves the end of the loading screen and SetLocalPlayerAsInitialised to
+	// Conn.FinishSpawn. The game sends them only once it has loaded the world, after some seconds of
+	// PlayerAuthInput; the caller sends those meanwhile. Without it both are sent at once.
+	ManualSpawn bool
+
 	// ErrorLog is a log.Logger that errors that occur during packet handling of
 	// servers are written to. By default, errors are not logged.
 	ErrorLog *slog.Logger
@@ -354,6 +362,7 @@ func (d Dialer) DialContextNetwork(ctx context.Context, network Network, address
 	conn.downloadResourcePack = d.DownloadResourcePack
 	conn.resourcePackCache = d.ResourcePackCache
 	conn.cacheEnabled = d.EnableClientCache
+	conn.chunkRadius, conn.manualSpawn = d.ChunkRadius, d.ManualSpawn
 	conn.disconnectOnInvalidPacket = d.DisconnectOnInvalidPackets
 	conn.disconnectOnUnknownPacket = d.DisconnectOnUnknownPackets
 	conn.maxDecompressedLen = cmp.Or(d.MaxDecompressedLen, packet.DefaultClientMaxDecompressedLen)

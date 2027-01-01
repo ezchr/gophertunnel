@@ -162,6 +162,10 @@ type Conn struct {
 	// loggedIn is a bool indicating if the connection was logged in. It is set to true after the entire login
 	// sequence is completed.
 	loggedIn bool
+	// chunkRadius and manualSpawn are the Dialer's; spawnPending is set until FinishSpawn.
+	chunkRadius  int32
+	manualSpawn  bool
+	spawnPending atomic.Bool
 	// spawn is a bool channel indicating if the connection is currently waiting for its spawning in
 	// the world: It is completing a sequence that will result in the spawning.
 	spawn            chan struct{}
@@ -1652,7 +1656,11 @@ func (conn *Conn) handleItemRegistry(pk *packet.ItemRegistry) error {
 		}
 	}
 
-	_ = conn.WritePacket(&packet.RequestChunkRadius{ChunkRadius: LoginChunkRadius, MaxChunkRadius: LoginMaxChunkRadius})
+	radius := LoginChunkRadius
+	if conn.chunkRadius > 0 {
+		radius = conn.chunkRadius
+	}
+	_ = conn.WritePacket(&packet.RequestChunkRadius{ChunkRadius: radius, MaxChunkRadius: LoginMaxChunkRadius})
 	// The client shows its loading screen from here until it is spawned.
 	_ = conn.WritePacket(&packet.ServerBoundLoadingScreen{Type: packet.LoadingScreenTypeStart})
 	for _, pk := range joinLookPackets() {
@@ -1774,9 +1782,23 @@ func (conn *Conn) tryFinaliseClientConn() {
 
 		close(conn.spawn)
 		conn.loggedIn = true
-		_ = conn.WritePacket(&packet.ServerBoundLoadingScreen{Type: packet.LoadingScreenTypeEnd})
-		_ = conn.WritePacket(&packet.SetLocalPlayerAsInitialised{EntityRuntimeID: conn.gameData.EntityRuntimeID})
+		conn.spawnPending.Store(true)
+		if !conn.manualSpawn {
+			_ = conn.FinishSpawn()
+		}
 	}
+}
+
+// FinishSpawn tells the server that the player finished loading. It is only needed after a dial with
+// Dialer.ManualSpawn, once; further calls do nothing.
+func (conn *Conn) FinishSpawn() error {
+	if !conn.spawnPending.CompareAndSwap(true, false) {
+		return nil
+	}
+	if err := conn.WritePacket(&packet.ServerBoundLoadingScreen{Type: packet.LoadingScreenTypeEnd}); err != nil {
+		return err
+	}
+	return conn.WritePacket(&packet.SetLocalPlayerAsInitialised{EntityRuntimeID: conn.gameData.EntityRuntimeID})
 }
 
 // enableEncryption enables encryption on the server side over the connection. It sends an unencrypted
