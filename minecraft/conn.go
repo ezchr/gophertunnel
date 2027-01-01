@@ -1400,29 +1400,19 @@ func (conn *Conn) handleResourcePackDataInfo(pk *packet.ResourcePackDataInfo) er
 
 	idCopy := pk.UUID
 	go func() {
-		// Several requests are kept in flight and each is flushed at once, so the download is not
-		// one round trip (and one flush tick) per chunk: the server answers in request order.
-		const window = 16
+		// One request at a time: a server asked for several chunks at once may skip or reorder them,
+		// which ends the download. Each request is flushed at once, so a chunk costs one round trip
+		// rather than a round trip plus a flush tick.
 		pack.buf.Grow(int(pack.size))
-		request := func(i int32) {
+		for i := int32(0); i < chunkCount; i++ {
 			_ = conn.WritePacket(&packet.ResourcePackChunkRequest{UUID: idCopy, ChunkIndex: i})
 			_ = conn.Flush()
-		}
-		next := int32(0)
-		for ; next < chunkCount && next < window; next++ {
-			request(next)
-		}
-		for i := int32(0); i < chunkCount; i++ {
 			select {
 			case <-conn.ctx.Done():
 				return
 			case frag := <-pack.newFrag:
 				// Write the fragment to the full buffer of the downloading resource pack.
 				_, _ = pack.buf.Write(frag)
-			}
-			if next < chunkCount {
-				request(next)
-				next++
 			}
 		}
 		conn.packMu.Lock()
