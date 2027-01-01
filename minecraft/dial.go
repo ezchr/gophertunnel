@@ -526,8 +526,9 @@ func listenConn(conn *Conn, readyForLogin, connected chan struct{}, cancel conte
 	}
 }
 
-//go:embed skin_resource_patch.json
-var skinResourcePatch []byte
+// skinResourcePatch is the default skin's resource patch, laid out as the game writes it
+// (Json::StyledWriter). It is a literal so that a checkout's line endings cannot change it.
+var skinResourcePatch = []byte("{\n   \"geometry\" : {\n      \"default\" : \"geometry.humanoid.custom\"\n   }\n}\n")
 
 //go:embed skin_geometry.json
 var skinGeometry []byte
