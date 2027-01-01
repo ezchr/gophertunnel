@@ -433,6 +433,8 @@ func EncodeToken(data ClientData, key *ecdsa.PrivateKey, token string) []byte {
 		AuthenticationType uint8  `json:"AuthenticationType"`
 		Token              string `json:"Token"`
 	}{0, token})
+	// A trailing newline, as the client's Json::FastWriter writes it.
+	auth = append(auth, '\n')
 	// The client data token is byte-shaped like a real client: Json::FastWriter header and payload
 	// (sorted keys, trailing newline), signed over those exact bytes (see fastwriter.go).
 	rawToken, ok := signClientDataVanilla(key, MarshalPublicKey(&key.PublicKey), data)

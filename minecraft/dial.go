@@ -256,7 +256,9 @@ func (d Dialer) DialContextNetwork(ctx context.Context, network Network, address
 		return nil, &net.OpError{Op: "dial", Net: "minecraft", Err: errors.New("PlayFabClient requires XBLClient or TokenSource for authenticated login")}
 	}
 	if d.TokenSource != nil || d.XBLClient != nil {
-		ctx = auth.WithContextClient(ctx, d.HTTPClient)
+		// The age group Xbox Live gives for the account goes into the login, as the game does.
+		var ageRange func() string
+		ctx, d.HTTPClient, ageRange = auth.RecordAgeRange(ctx, d.HTTPClient)
 		if d.XBLClient == nil {
 			x, ok := d.TokenSource.(xsapi.TokenSource)
 			if !ok {
@@ -297,7 +299,7 @@ func (d Dialer) DialContextNetwork(ctx context.Context, network Network, address
 
 					d.PlayFabClient = client
 				}
-				m = &multiplayerTokenSource{src: e.TokenSource(d.PlayFabClient, service.TokenConfig{}), env: e}
+				m = &multiplayerTokenSource{src: e.TokenSource(d.PlayFabClient, service.TokenConfig{User: service.UserConfig{AgeRange: ageRange()}}), env: e}
 			}
 			token, err = m.MultiplayerToken(ctx, &key.PublicKey)
 			if err != nil {

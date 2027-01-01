@@ -1626,8 +1626,20 @@ func (conn *Conn) handleItemRegistry(pk *packet.ItemRegistry) error {
 	_ = conn.WritePacket(&packet.RequestChunkRadius{ChunkRadius: LoginChunkRadius, MaxChunkRadius: LoginMaxChunkRadius})
 	// The client shows its loading screen from here until it is spawned.
 	_ = conn.WritePacket(&packet.ServerBoundLoadingScreen{Type: packet.LoadingScreenTypeStart})
+	for _, pk := range joinLookPackets() {
+		_ = conn.WritePacket(pk)
+	}
 	conn.expect(packet.IDChunkRadiusUpdated, packet.IDPlayStatus)
 	return nil
+}
+
+// joinLookPackets are what the game sends right after its loading screen opens: aim assist is
+// cleared, and it reports that it is looking at no entity.
+func joinLookPackets() []packet.Packet {
+	return []packet.Packet{
+		&packet.ClientCameraAimAssist{Action: packet.ClientCameraAimAssistActionClear},
+		&packet.Interact{ActionType: packet.InteractActionMouseOverEntity},
+	}
 }
 
 // handleRequestChunkRadius handles an incoming RequestChunkRadius packet. It sets the initial chunk radius

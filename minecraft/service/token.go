@@ -384,6 +384,13 @@ func defaultDeviceConfig(auth *AuthorizationEnvironment, device *DeviceConfig) {
 	if device.PlayFabTitleID == "" {
 		device.PlayFabTitleID = auth.PlayFabTitleID
 	}
+	// The client always names these two.
+	if device.IsPreview == nil {
+		device.IsPreview = new(bool)
+	}
+	if device.NetworkProtocolVersion == 0 {
+		device.NetworkProtocolVersion = protocol.CurrentProtocol
+	}
 }
 
 // Token represents an authentication token used for various network
@@ -539,6 +546,10 @@ type UserConfig struct {
 	// TokenType specifies the provider of the Token.
 	// The only known value for TokenType is 'PlayFab'.
 	TokenType string `json:"tokenType,omitempty"`
+
+	// AgeRange is the age group Xbox Live gives for the account ('agg' in its XSTS
+	// token). The client sends it with the login.
+	AgeRange string `json:"ageRange,omitempty"`
 }
 
 // DeviceConfig describes the configuration of the device that is running the application.
@@ -575,6 +586,12 @@ type DeviceConfig struct {
 	// Platform could be one of the constants below, including 'Windows10'
 	// for Windows 10/11 devices.
 	Platform string `json:"platform,omitempty"`
+
+	// IsPreview reports a preview build of the game. The client always writes it.
+	IsPreview *bool `json:"isPreview,omitempty"`
+
+	// NetworkProtocolVersion is the game's protocol version, which the client names here.
+	NetworkProtocolVersion int `json:"networkProtocolVersion,omitempty"`
 
 	// PlayFabTitleID is the title ID specific to PlayFab.
 	// It is typically '20CA2' for retail versions of the game.
