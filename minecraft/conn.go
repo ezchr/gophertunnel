@@ -1148,6 +1148,21 @@ func (conn *Conn) handleResourcePacksInfo(pk *packet.ResourcePacksInfo) error {
 			}
 		}
 
+		// A pack with a URL is fetched from there, as the game does: such a server need not serve
+		// it in chunks at all.
+		if pack.DownloadURL != "" {
+			fetched, err := fetchResourcePack(conn.ctx, pack.DownloadURL, pack.UUID)
+			if err == nil {
+				conn.log.Debug("resource pack downloaded from its URL", "UUID", pack.UUID, "bytes", fetched.Len())
+				fetched = fetched.WithContentKey(pack.ContentKey)
+				conn.resourcePacks = append(conn.resourcePacks, fetched)
+				conn.packQueue.packAmount--
+				conn.storeResourcePack(cacheKey, fetched)
+				continue
+			}
+			conn.log.Warn("handle ResourcePacksInfo: download from URL failed, asking the server for the pack", "UUID", pack.UUID, "err", err)
+		}
+
 		// This UUID_Version is a hack Mojang put in place.
 		packsToDownload = append(packsToDownload, id+"_"+pack.Version)
 		conn.packQueue.downloadingPacks[id] = downloadingPack{
